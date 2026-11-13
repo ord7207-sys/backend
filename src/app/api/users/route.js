@@ -1,25 +1,31 @@
 import { NextResponse } from "next/server";
+import db from '../../lib/db';
 
 //================================================================================
 // GET Function (/src/app/api/users/route.js)
 //================================================================================
 export async function GET() {
   try {
+    const [rows] = await db.query('SELECT * FROM tbl_users');
     console.log({ success: true, message: "ดึงข้อมูลผู้ใช้สำเร็จ", status: 200 });
 
     return NextResponse.json(
       {
+        status: 'ok',
+        total: rows.length,
+        data: rows,
         success: true,
         message: "ดึงข้อมูลผู้ใช้สำเร็จ",
       },
       { status: 200 }
     );
-  } catch (error) {
+  } catch (err) {
+    console.error('Database query error:', err);
     return NextResponse.json(
       {
         success: false,
         message: "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์",
-        error: error instanceof Error ? error.message : "Internal Server Error",
+        error: 'Database error',
       },
       { status: 500 }
     );
