@@ -1,146 +1,135 @@
 // นำเข้า NextResponse จาก next/server เพื่อใช้จัดการและส่งค่า HTTP Response กลับไปยังไคลเอนต์
 import { NextResponse } from "next/server";
+import db from '../../../lib/db';
 
-//================================================================================
-// GET By ID Function (/src/app/api/users/[id]/route.js)
-//================================================================================
-export async function GET(request, { params }) {
+
+
+export async function DELETE(_request, { params }) {
   try {
     const { id } = await params;
-    console.log({ success: true, message: `ดึงข้อมูลผู้คนที่ ${id} ใช้สำเร็จ`, status: 200 });
+    const userId = Number(id);
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return NextResponse.json(
+        { success: false, message: "Invalid user ID" },
+        { status: 400 }
+      );
+    }
+
+    const [result] = await db.query(
+      "DELETE FROM tbl_users WHERE id = ?",
+      [userId]
+    );
+
+    if (result.affectedRows === 0) {
+      return NextResponse.json(
+        { success: false, message: "User not found" },
+        { status: 404 }
+      );
+    }
+
+    console.log({ success: true, message: `ลบข้อมูลผู้ใช้รหัส ${userId} สำเร็จ`, status: 200 });
 
     return NextResponse.json(
       {
         success: true,
-        message: `ดึงข้อมูลผู้ใช้สำเร็จคนที่ ${id}`,
+        message: `ลบข้อมูลผู้ใช้รหัส ${userId} สำเร็จ`,
       },
       { status: 200 }
     );
   } catch (error) {
+    console.error("Database delete error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์",
-        error: error instanceof Error ? error.message : "Internal Server Error",
+        message: "Database error",
       },
       { status: 500 }
     );
   }
 }
-
-//================================================================================
-// GET By ID Function (/src/app/api/users/[id]/route.js)
-//================================================================================
-export async function DELETE(request, { params }) {
-  try {
-    const { id } = await params;
-    console.log({ success: true, message: `ลบข้อมูลผู้คนที่ ${id} สำเร็จ`, status: 200 });
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "ลบข้อมูลผู้ใช้สำเร็จ",
-      },
-      { status: 200 }
-    );
-  } catch (error) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์",
-        error: error instanceof Error ? error.message : "Internal Server Error",
-      },
-      { status: 500 }
-    );
-  }
-}
-
-
 
 
 
 export async function PUT(request, { params }) {
   try {
-    // รับ ID จาก URL
     const { id } = await params;
+    const userId = Number(id);
 
-    // อ่านข้อมูล JSON เพียงครั้งเดียว
-    const text = await request.text();
-
-    // ตรวจสอบว่ามีข้อมูลส่งมาหรือไม่
-    if (!text.trim()) {
+    if (!Number.isInteger(userId) || userId <= 0) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "กรุณาส่งข้อมูลใน Body"
-        },
+        { status: 'error', message: 'Invalid user ID' },
         { status: 400 }
       );
     }
 
-    // แปลงข้อความเป็น JSON
     let body;
-
     try {
-      body = JSON.parse(text);
+      body = await request.json();
     } catch {
       return NextResponse.json(
-        {
-          success: false,
-          message: "รูปแบบ JSON ไม่ถูกต้อง"
-        },
+        { status: 'error', message: 'Invalid JSON body' },
         { status: 400 }
       );
     }
 
-    // ตรวจสอบ JSON object
     if (
       !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      typeof body.firstname !== 'string' ||
+      typeof body.fullname !== 'string' ||
+      typeof body.lastname !== 'string' ||
+      typeof body.username !== 'string' ||
+      typeof body.status !== 'string'
     ) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "ข้อมูลต้องเป็น JSON object"
-        },
+        { status: 'error', message: 'All user fields must be strings' },
         { status: 400 }
       );
     }
 
-    const { name, email } = body;
-
-    // ตรวจสอบข้อมูล
-    if (!name || !email) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "กรุณากรอกชื่อและอีเมล"
-        },
-        { status: 400 }
-      );
-    }
-
-    // ส่งผลลัพธ์
-    return NextResponse.json(
-      {
-        success: true,
-        message: `อัปเดตข้อมูลผู้ใช้ ID ${id} สำเร็จ`,
-        data: {
-          id,
-          name,
-          email
-        }
-      },
-      { status: 200 }
+    await db.query(
+      `UPDATE tbl_users
+       SET firstname = ?, fullname = ?, lastname = ?, username = ?, status = ?
+       WHERE id = ?`,
+      [
+        body.firstname,
+        body.fullname,
+        body.lastname,
+        body.username,
+        body.status,
+        userId,
+      ]
     );
 
+    const [rows] = await db.query(
+      `SELECT id, firstname, fullname, lastname, username, status
+       FROM tbl_users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (rows.length === 0) {
+      return NextResponse.json(
+        { status: 'error', message: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    console.log({ success: true, message: `อัปเดตข้อมูลผู้ใช้รหัส ${userId} สำเร็จ`, status: 200 });
+
+    return NextResponse.json({
+      status: 'ok',
+      data: rows[0],
+    });
   } catch (error) {
+    console.error('Database update error:', error);
     return NextResponse.json(
       {
-        success: false,
-        message: "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์",
-        error: error.message
+        status: 'error',
+        message: 'Database error',
       },
       { status: 500 }
     );
@@ -149,26 +138,51 @@ export async function PUT(request, { params }) {
 
 
 
-
-export async function POST(request, { params }) {
+export async function GET(request, context) {
   try {
-    const { id } = await params;
-    console.log({ success: true, message: `เพิ่มข้อมูลผู้คนที่ ${id} สำเร็จ`, status: 201 });
+    // 1. รับ ID จาก URL
+    const { id } = await context.params;
+
+    // 2. แปลง ID เป็นตัวเลข
+    const userId = Number(id);
+
+    // 3. ตรวจสอบ ID
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return NextResponse.json(
+        { status: 'error', message: 'Invalid user ID' },
+        { status: 400 }
+      );
+    }
+
+    // 4. ค้นหาข้อมูลในฐานข้อมูล
+    const [rows] = await db.query(
+      `SELECT id, firstname, fullname, lastname,
+              username, status
+       FROM tbl_users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId]
+    );
+
+    // 5. ตรวจสอบว่าพบข้อมูลหรือไม่
+    if (rows.length === 0) {
+      return NextResponse.json(
+        { status: 'error', message: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    // 6. ส่งข้อมูลกลับ
+    return NextResponse.json({
+      status: 'ok',
+      data: rows[0],
+    });
+
+  } catch (err) {
+    console.error('Database query error:', err);
 
     return NextResponse.json(
-      {
-        success: true,
-        message: "เพิ่มข้อมูลผู้ใช้สำเร็จ",
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์",
-        error: error instanceof Error ? error.message : "Internal Server Error",
-      },
+      { status: 'error', message: 'Database error' },
       { status: 500 }
     );
   }
