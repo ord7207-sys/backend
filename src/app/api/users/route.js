@@ -133,6 +133,7 @@ export async function POST(request) {
         fullname: fullname.trim(),
         lastname: lastname.trim(),
         username: trimmedUsername,
+        password: hashedPassword, 
         status: status.trim(),
       },
     }, { status: 201 });
